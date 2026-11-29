@@ -1,5 +1,15 @@
 import { v } from "convex/values";
-import { action } from "./_generated/server";
+import { action, type ActionCtx } from "./_generated/server";
+import { api } from "./_generated/api";
+
+// Every AI action needs an active user (and some a role) before it does anything.
+async function requireActiveCaller(ctx: ActionCtx, roles?: Array<"Admin" | "Approver" | "Submitter">): Promise<void> {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new Error("Authentication required. Please sign in to continue.");
+  const user = await ctx.runQuery(api.users.getCurrentUser, {});
+  if (!user || !user.isActive) throw new Error("Your account is waiting for an Admin to activate it.");
+  if (roles && !roles.includes(user.role)) throw new Error("You do not have permission to perform this action.");
+}
 
 async function callOpenRouter(prompt: string, systemPrompt?: string): Promise<string> {
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -18,7 +28,7 @@ async function callOpenRouter(prompt: string, systemPrompt?: string): Promise<st
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "nvidia/nemotron-3-super-120b-a12b:free",
+      model: process.env.OPENROUTER_MODEL ?? "nvidia/nemotron-3-super-120b-a12b:free",
       messages,
       temperature: 0.3,
     }),
@@ -37,7 +47,8 @@ async function callOpenRouter(prompt: string, systemPrompt?: string): Promise<st
 
 export const parseReceipt = action({
   args: { description: v.string() },
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
+    await requireActiveCaller(ctx);
     const systemPrompt = `You are an expense receipt parser. Given a plain text description of a purchase, extract structured data and return ONLY valid JSON with these fields:
 - amount: number (the dollar amount, e.g. 42.50)
 - vendor: string (the merchant/vendor name)
@@ -76,7 +87,8 @@ export const generateReportNarrative = action({
       date: v.float64(),
     })),
   },
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
+    await requireActiveCaller(ctx);
     const systemPrompt = `You are a financial report writer for a nonprofit organization. Generate a professional narrative summary of an expense report suitable for a finance committee review. The summary should:
 - Open with the report title and period
 - Summarize total spending and number of expenses
@@ -112,7 +124,8 @@ export const checkPolicyCompliance = action({
     description: v.optional(v.string()),
     hasReceipt: v.boolean(),
   },
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
+    await requireActiveCaller(ctx);
     const systemPrompt = `You are a nonprofit expense policy compliance checker. Evaluate the expense against these organization policies:
 
 POLICIES:
@@ -176,7 +189,9 @@ export const explainBudgetVariance = action({
       status: v.string(),
     })),
   },
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
+    // Budget detail is Admin-only (budgets/[id] page and getBudgetLineWithExpenses)
+    await requireActiveCaller(ctx, ["Admin"]);
     const systemPrompt = `You are a budget analyst for a nonprofit organization. Analyze the budget variance and provide a clear explanation. Your analysis should:
 - State whether spending is over or under budget and by how much
 - Identify the top expense drivers by amount

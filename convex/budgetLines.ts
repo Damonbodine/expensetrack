@@ -37,10 +37,13 @@ export const listBudgetLines = query({
 export const getBudgetLine = query({
   args: { budgetLineId: v.id("budgetLines") },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Authentication required. Please sign in to continue.");
+    const currentUser = await getCurrentUserOrThrow(ctx);
     const budgetLine = await ctx.db.get(args.budgetLineId);
     if (!budgetLine) throw new Error("The requested resource was not found.");
+    // Same rule as listBudgetLines: non-admins only see their department's lines
+    if (currentUser.role !== "Admin" && currentUser.department && budgetLine.department !== currentUser.department) {
+      throw new Error("You do not have permission to perform this action.");
+    }
     const category = await ctx.db.get(budgetLine.categoryId);
     return { ...budgetLine, category };
   },
