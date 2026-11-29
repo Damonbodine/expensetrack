@@ -113,7 +113,7 @@ export function UserProfileForm() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="department">Department</Label>
-              <Input id="department" value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="Your department" />
+              <Input id="department" value={department} onChange={(e) => setDepartment(e.target.value)} placeholder={currentUser.role === "Admin" ? "Your department" : "Set by an Admin"} disabled={currentUser.role !== "Admin"} />
             </div>
           </div>
         </CardContent>

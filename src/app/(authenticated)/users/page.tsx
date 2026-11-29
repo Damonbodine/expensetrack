@@ -17,19 +17,42 @@ type Role = "Admin" | "Approver" | "Submitter";
 
 export default function UserManagementPage() {
   const [roleFilter, setRoleFilter] = useState<string>("all");
-  const users = useQuery(api.users.listUsers, {
-    ...(roleFilter !== "all" ? { role: roleFilter as Role } : {}),
-  });
+  const [error, setError] = useState<string | null>(null);
+  const currentUser = useQuery(api.users.getCurrentUser);
+  const isAdmin = currentUser?.role === "Admin" && currentUser.isActive;
+  const users = useQuery(
+    api.users.listUsers,
+    isAdmin ? { ...(roleFilter !== "all" ? { role: roleFilter as Role } : {}) } : "skip"
+  );
   const updateUserRole = useMutation(api.users.updateUserRole);
+  const setUserActive = useMutation(api.users.setUserActive);
 
   const handleRoleChange = async (userId: Id<"users">, newRole: Role) => {
-    await updateUserRole({ userId, role: newRole });
+    setError(null);
+    try {
+      await updateUserRole({ userId, role: newRole });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not change role.");
+    }
+  };
+
+  const handleActiveChange = async (userId: Id<"users">, isActive: boolean) => {
+    setError(null);
+    try {
+      await setUserActive({ userId, isActive });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update user.");
+    }
   };
 
   return (
     <RoleGuard allowedRoles={["Admin"]}>
       <div className="space-y-6">
         <h1 className="text-2xl font-bold">User Management</h1>
+        <p className="text-sm text-muted-foreground">
+          New sign-ups start as inactive Submitters. Activate them here before they can see any data.
+        </p>
+        {error && <p className="text-sm text-destructive">{error}</p>}
 
         <div className="flex items-center gap-3">
           <Select value={roleFilter} onValueChange={(v) => v !== null && setRoleFilter(v)}>
@@ -81,6 +104,7 @@ export default function UserManagementPage() {
                       <TableCell>
                         <Select
                           value={user.role}
+                          disabled={user._id === currentUser?._id}
                           onValueChange={(val) => val !== null && handleRoleChange(user._id, val as Role)}
                         >
                           <SelectTrigger className="w-[130px] h-8">
@@ -94,9 +118,20 @@ export default function UserManagementPage() {
                         </Select>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={user.isActive ? "text-success border-success/30" : "text-muted-foreground"}>
-                          {user.isActive ? "Active" : "Inactive"}
-                        </Badge>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className={user.isActive ? "text-success border-success/30" : "text-muted-foreground"}>
+                            {user.isActive ? "Active" : "Inactive"}
+                          </Badge>
+                          {user._id !== currentUser?._id && (
+                            <Button
+                              size="sm"
+                              variant={user.isActive ? "outline" : "default"}
+                              onClick={() => handleActiveChange(user._id, !user.isActive)}
+                            >
+                              {user.isActive ? "Deactivate" : "Activate"}
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="text-muted-foreground">{formatDate(user.createdAt)}</TableCell>
                     </TableRow>

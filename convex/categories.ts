@@ -5,8 +5,7 @@ import { getCurrentUserOrThrow, requireRole, createAuditLog } from "./helpers";
 export const listCategories = query({
   args: { isActive: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Authentication required. Please sign in to continue.");
+    await getCurrentUserOrThrow(ctx);
     if (args.isActive !== undefined) {
       return await ctx.db.query("categories").withIndex("by_isActive", (q) => q.eq("isActive", args.isActive!)).collect();
     }
@@ -17,8 +16,7 @@ export const listCategories = query({
 export const getCategory = query({
   args: { categoryId: v.id("categories") },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Authentication required. Please sign in to continue.");
+    await getCurrentUserOrThrow(ctx);
     const category = await ctx.db.get(args.categoryId);
     if (!category) throw new Error("The requested resource was not found.");
     let budgetLine = null;
